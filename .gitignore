@@ -1,0 +1,68 @@
+# 默认忽略全部文件；采用白名单显式放行源码、文档、工程配置与目录占位。
+*
+
+# 根目录工程规范与构建配置；真实 .env 仅保留在本机。
+!/.gitignore
+!/.dockerignore
+!/.env.example
+!/AGENTS.md
+!/README.md
+!/Dockerfile
+!/docker-compose*.yml
+!/compose.yaml
+
+# 依赖清单文件（按实际后端语言栈增删）。
+!/requirements.txt
+!/pyproject.toml
+!/uv.lock
+
+# 应用源码（注意：必须先放行目录、子目录与目录占位，再放行对应语言扩展名）。
+!/app/
+!/app/**/
+!/app/**/.gitkeep
+!/app/**/*.py
+
+# 应用静态资源目录占位（引入正式资源时请逐项放行文件及许可证）。
+!/assets/
+!/assets/.gitkeep
+!/assets/fonts/
+!/assets/fonts/NotoSansCJKsc-Regular.otf
+!/assets/fonts/NotoSansCJKsc-Bold.otf
+!/assets/fonts/OFL.txt
+!/assets/fonts/README.md
+
+# 权威描述文档（遵循 description/documentation.md）。
+!/description/
+!/description/**/
+!/description/**/*.md
+!/description/**/.gitkeep
+
+# 运行、测试与实验目录仅保留空目录占位，不追踪真实数据、测试代码、样本、临时产物或实验输出。
+!/data/
+!/data/.gitkeep
+!/tests/
+!/tests/fixtures/
+!/tests/fixtures/.gitkeep
+!/tests/tmp/
+!/tests/tmp/.gitkeep
+!/experiment/
+!/experiment/.gitkeep
+
+# 后置强制排除：即使位于已放行目录内，也绝不追踪本机密钥、缓存与临时文件。
+.env
+.env.*
+!/.env.example
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+*.log
+*.tmp
+*.swp
+*~

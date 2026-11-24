@@ -1,0 +1,33 @@
+# 默认忽略全部上下文，仅放行构建与运行后端服务所必需的文件。
+**
+
+!Dockerfile
+!requirements.txt
+!pyproject.toml
+!uv.lock
+!app/
+!app/**/
+!app/**/*.py
+
+# 若引入运行时必需的静态资源，需逐项显式放行，例如：
+!assets/
+!assets/fonts/
+!assets/fonts/NotoSansCJKsc-Regular.otf
+!assets/fonts/NotoSansCJKsc-Bold.otf
+!assets/fonts/OFL.txt
+!assets/fonts/README.md
+
+# 显式确保敏感配置、文档、数据、测试、实验产物与嵌套缓存不进入镜像构建上下文。
+.git/
+**/.env
+**/.env.*
+description/
+data/
+tests/
+experiment/
+scripts/
+**/__pycache__/
+**/*.py[cod]
+**/*.log
+**/*.tmp
+.venv/
