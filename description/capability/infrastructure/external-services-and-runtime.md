@@ -15,6 +15,7 @@
 | `public_dns.py` | 为网页图片下载提供公网 DNS 解析与 SSRF 防护 | 严格拦截私有/回环/保留/多播 IP；当系统 DNS 返回 Fake-IP（`198.18.0.0/15`）时回退至 Cloudflare DoH（`https://1.1.1.1/dns-query`，`trust_env=False`，`5s` 超时，`64 KiB` 上限） |
 | `model_concurrency.py` | 提供按事件循环隔离的 `BoundedSemaphore` 并发控制 | 按 `("mllm" \| "embedding" \| "deepseek")` 维度维护限制器；同一事件循环内若并发上限漂移则显式抛出 `RuntimeError` |
 | `json_codec.py` | 解析并校验模型返回的 JSON 载荷（`load_model_json` / `validate_model_payload`） | 剥离围栏代码块后解析并通过 Pydantic 严格契约验证，驱动 MLLM 失败重试与纠错 |
+| `middleware.py` | 封装 `middleware-service` 平台注册登录与心跳 HTTP 契约 | 不自动重试、不记录凭据正文；校验响应状态 `200`、平台代号一致性与心跳间隔小于有效期 |
 
 ---
 
@@ -67,6 +68,16 @@
 | 变量名 | `.env.example` 默认值 | 说明 |
 | --- | --- | --- |
 | `OFFICE_CONVERTER_EXECUTABLE` | `soffice` | LibreOffice 可执行路径（未设置时兼容读取 `WORD_CONVERTER_EXECUTABLE`） |
+
+### 3.5 中间件平台注册与心跳配置（`app/config/middleware.py`）
+
+| 变量名 | `.env.example` 占位/默认值 | 说明与校验规则 |
+| --- | --- | --- |
+| `MIDDLEWARE_BASE_URL` | 留空（`""`） | `middleware-service` 无路径/查询/凭据的 HTTP/HTTPS 根地址；与 `MIDDLEWARE_SECRET` 必须同时配置或同时留空（留空则离线运行） |
+| `MIDDLEWARE_PLATFORM_CODE` | `mcp-server` | 本服务在中间件注册中心的唯一平台代号，匹配 `^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$` |
+| `MIDDLEWARE_SECRET` | 留空（`""`） | 中间件平台认证密钥，仅填在本机 `.env` 或部署密钥中，严禁回显于日志与报错 |
+| `MIDDLEWARE_REQUEST_TIMEOUT_SECONDS` | `30` | 单次登录/心跳请求总超时秒数（正数且非 `NaN/Inf`） |
+| `MIDDLEWARE_RETRY_INTERVAL_SECONDS` | `30` | 登录或心跳失败后的重试间隔秒数（正数且非 `NaN/Inf`） |
 
 ---
 

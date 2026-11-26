@@ -8,8 +8,10 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI
 
+from app.config.middleware import MiddlewareSettings, load_middleware_settings
 from app.config.server import ServerSettings, load_server_settings
 from app.router.health import router as health_router
+from app.service.middleware_session import MiddlewareSessionService
 from app.tool.registry import create_mcp_server, get_registered_resources
 
 
@@ -17,14 +19,19 @@ def create_app(
     settings: ServerSettings | None = None,
     *,
     now_provider: Callable[[timezone], datetime] | None = None,
+    middleware_settings: MiddlewareSettings | None = None,
 ) -> FastAPI:
     """创建 FastAPI 应用并挂载知识沉淀MCP Server 的 Streamable HTTP 端点。"""
     resolved_settings = settings if settings is not None else load_server_settings()
+    resolved_middleware_settings = (
+        middleware_settings if middleware_settings is not None else load_middleware_settings()
+    )
     mcp_server = create_mcp_server(
         name=resolved_settings.app_name,
         now_provider=now_provider,
     )
     tool_resources = get_registered_resources(mcp_server)
+    middleware_session = MiddlewareSessionService(resolved_middleware_settings)
     # 将 streamable_http_path 设为完整挂载路径并挂在根路径下，避免 FastAPI mount 子路径触发 307 尾斜杠重定向
     mcp_asgi_app = mcp_server.streamable_http_app(
         streamable_http_path=resolved_settings.full_mcp_path,
@@ -36,12 +43,27 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         # 官方 MCP SDK 要求在宿主 ASGI lifespan 中托管 session_manager，确保请求任务组正确启停
+        await middleware_session.start()
+        active_error: BaseException | None = None
         try:
             async with mcp_server.session_manager.run():
                 yield
+        except BaseException as exc:
+            active_error = exc
+            raise
         finally:
+            close_errors: list[Exception] = []
             if tool_resources is not None:
-                await tool_resources.aclose()
+                try:
+                    await tool_resources.aclose()
+                except Exception as exc:
+                    close_errors.append(exc)
+            try:
+                await middleware_session.close()
+            except Exception as exc:
+                close_errors.append(exc)
+            if close_errors and active_error is None:
+                raise close_errors[0]
 
     application = FastAPI(
         title="知识沉淀MCP Server",
@@ -51,6 +73,7 @@ def create_app(
     application.state.server_settings = resolved_settings
     application.state.mcp_server = mcp_server
     application.state.tool_resources = tool_resources
+    application.state.middleware_session_service = middleware_session
 
     application.include_router(health_router, prefix=resolved_settings.app_path_prefix)
     application.mount("/", mcp_asgi_app)

@@ -76,5 +76,5 @@ flowchart LR
 | 项目名称与混合模式职责边界（通用工具下沉、应用专用工具自治） | 已确认（知识沉淀MCP Server） | 项目负责人 |
 | MCP 传输模式与 SDK 选型 | 已确认（Python 3.12 + FastAPI + 官方 `mcp==2.3.0` `MCPServer`，Streamable HTTP 无状态模式，默认 `/mcp`，端口 `22100`，请求体上限默认 `64 MiB`） | 项目负责人 |
 | 第 1–3 梯队通用工具落地与 PDF 查看工具边界 | 已落地第 1–3 梯队共 8 个通用工具（`get_current_time`、`calculate_date`、`search_web`、`view_web_search_results`、`open_web_page`、`ask_external_expert`、`continue_external_expert`、`file_conversion`）；PDF 查看工具（`pdf_open`、`pdf_page` 等）明确暂缓 | 项目负责人 |
-| 统一认证方式（Bearer Token / 网关鉴权）与外部依赖契约 | 本地开发默认开放，统一认证网关接入方式待业务负责人最终确认；外部依赖契约已按 DeepSeek / vLLM / LibreOffice 落地 | 待指定 |
+| 统一认证方式（Bearer Token / 网关鉴权）与外部依赖契约 | 已对接中间件平台注册与心跳（`mcp-server`，未配置可离线）；`/mcp` 入站 Bearer 鉴权暂不拦截，后续按需开启；外部依赖契约已按 DeepSeek / vLLM / LibreOffice 落地 | 项目负责人 |
 | 持久化存储选型（如有跨进程共享需求）与并发/降级策略 | 当前第 2 梯队缓存池采用进程内内存 LRU；后续如需跨实例共享再由架构/运维确认 | 待指定 |
