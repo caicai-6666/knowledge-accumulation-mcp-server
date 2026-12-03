@@ -41,6 +41,8 @@
 | `MCP_STATELESS_HTTP` | `true` | 是否启用 Streamable HTTP 无状态模式 |
 | `LOG_LEVEL` | `INFO` | 日志级别（`DEBUG/INFO/WARNING/ERROR/CRITICAL`） |
 | `MCP_MAX_REQUEST_BODY_BYTES` | `67108864` | Streamable HTTP 单次请求体字节上限（正整数，默认 `64 MiB`，覆盖 SDK 默认 `4 MiB`） |
+| `MCP_ALLOWED_HOSTS` | `127.0.0.1:*,localhost:*,[::1]:*,host.docker.internal:*` | DNS Rebinding 防护放行的 Host 白名单（逗号分隔，禁止通配全部 `*`；容器跨服务访问需放行 `host.docker.internal:*` 等调用方 Host） |
+| `MCP_ALLOWED_ORIGINS` | `http://127.0.0.1:*,http://localhost:*,http://[::1]:*,http://host.docker.internal:*` | DNS Rebinding 防护放行的 Origin 白名单（逗号分隔，禁止 `*`） |
 
 ### 3.2 vLLM MLLM 网页精炼配置（`app/config/mllm.py`）
 

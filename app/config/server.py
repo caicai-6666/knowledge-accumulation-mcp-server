@@ -14,6 +14,40 @@ load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 _VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 DEFAULT_MCP_MAX_REQUEST_BODY_BYTES = 64 * 1024 * 1024
+DEFAULT_MCP_ALLOWED_HOSTS: tuple[str, ...] = (
+    "127.0.0.1:*",
+    "localhost:*",
+    "[::1]:*",
+    "host.docker.internal:*",
+)
+DEFAULT_MCP_ALLOWED_ORIGINS: tuple[str, ...] = (
+    "http://127.0.0.1:*",
+    "http://localhost:*",
+    "http://[::1]:*",
+    "http://host.docker.internal:*",
+)
+
+
+def _parse_csv_allowlist(
+    raw: str | None,
+    *,
+    default: tuple[str, ...],
+    field_name: str,
+) -> tuple[str, ...]:
+    if raw is None or not raw.strip():
+        return default
+    seen: list[str] = []
+    for part in raw.split(","):
+        item = part.strip()
+        if not item:
+            continue
+        if item == "*" or any(ch.isspace() for ch in item):
+            raise ValueError(f"{field_name} 包含非法白名单条目：{item!r}")
+        if item not in seen:
+            seen.append(item)
+    if not seen:
+        raise ValueError(f"{field_name} 不能为空")
+    return tuple(seen)
 
 
 def _parse_bool(raw: str | None, *, default: bool) -> bool:
@@ -51,12 +85,22 @@ class ServerSettings:
     mcp_stateless_http: bool
     log_level: str
     mcp_max_request_body_bytes: int = DEFAULT_MCP_MAX_REQUEST_BODY_BYTES
+    mcp_allowed_hosts: tuple[str, ...] = DEFAULT_MCP_ALLOWED_HOSTS
+    mcp_allowed_origins: tuple[str, ...] = DEFAULT_MCP_ALLOWED_ORIGINS
 
     def __post_init__(self) -> None:
         if type(self.mcp_max_request_body_bytes) is not int or self.mcp_max_request_body_bytes <= 0:
             raise ValueError(
                 f"mcp_max_request_body_bytes 必须为正整数：{self.mcp_max_request_body_bytes!r}"
             )
+        if not self.mcp_allowed_hosts:
+            raise ValueError("mcp_allowed_hosts 不能为空")
+        for host_item in self.mcp_allowed_hosts:
+            if not host_item or host_item == "*" or any(ch.isspace() for ch in host_item):
+                raise ValueError(f"mcp_allowed_hosts 包含非法条目：{host_item!r}")
+        for origin_item in self.mcp_allowed_origins:
+            if not origin_item or origin_item == "*" or any(ch.isspace() for ch in origin_item):
+                raise ValueError(f"mcp_allowed_origins 包含非法条目：{origin_item!r}")
 
     @property
     def full_mcp_path(self) -> str:
@@ -104,6 +148,17 @@ def load_server_settings() -> ServerSettings:
             f"MCP_MAX_REQUEST_BODY_BYTES 必须为正整数：{mcp_max_request_body_bytes}"
         )
 
+    mcp_allowed_hosts = _parse_csv_allowlist(
+        os.environ.get("MCP_ALLOWED_HOSTS"),
+        default=DEFAULT_MCP_ALLOWED_HOSTS,
+        field_name="MCP_ALLOWED_HOSTS",
+    )
+    mcp_allowed_origins = _parse_csv_allowlist(
+        os.environ.get("MCP_ALLOWED_ORIGINS"),
+        default=DEFAULT_MCP_ALLOWED_ORIGINS,
+        field_name="MCP_ALLOWED_ORIGINS",
+    )
+
     return ServerSettings(
         app_name=app_name,
         app_env=app_env,
@@ -114,4 +169,6 @@ def load_server_settings() -> ServerSettings:
         mcp_stateless_http=mcp_stateless_http,
         log_level=log_level,
         mcp_max_request_body_bytes=mcp_max_request_body_bytes,
+        mcp_allowed_hosts=mcp_allowed_hosts,
+        mcp_allowed_origins=mcp_allowed_origins,
     )

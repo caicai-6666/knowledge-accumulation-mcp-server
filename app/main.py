@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
+from mcp.server.transport_security import TransportSecuritySettings
 
 from app.config.middleware import MiddlewareSettings, load_middleware_settings
 from app.config.server import ServerSettings, load_server_settings
@@ -32,12 +33,18 @@ def create_app(
     )
     tool_resources = get_registered_resources(mcp_server)
     middleware_session = MiddlewareSessionService(resolved_middleware_settings)
+    transport_security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=list(resolved_settings.mcp_allowed_hosts),
+        allowed_origins=list(resolved_settings.mcp_allowed_origins),
+    )
     # 将 streamable_http_path 设为完整挂载路径并挂在根路径下，避免 FastAPI mount 子路径触发 307 尾斜杠重定向
     mcp_asgi_app = mcp_server.streamable_http_app(
         streamable_http_path=resolved_settings.full_mcp_path,
         stateless_http=resolved_settings.mcp_stateless_http,
         json_response=True,
         max_request_body_size=resolved_settings.mcp_max_request_body_bytes,
+        transport_security=transport_security,
     )
 
     @asynccontextmanager
