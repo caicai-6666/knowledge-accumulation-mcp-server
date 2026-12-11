@@ -23,10 +23,10 @@ flowchart TD
 
 | 层级目录 | 核心职责 | 典型模块 |
 | --- | --- | --- |
-| `app/config/` | 解析与校验环境配置，声明默认值与安全边界 | `server.py`、`deepseek.py`、`mllm.py`、`file_conversion.py` |
-| `app/infrastructure/` | 外部模型、搜索、DoH DNS 与并发限流适配器 | `deepseek.py`、`web_mllm.py`、`public_dns.py`、`model_concurrency.py`、`json_codec.py` |
+| `app/config/` | 解析与校验环境配置，声明默认值与安全边界 | `server.py`、`deepseek.py`、`mllm.py`、`file_conversion.py`、`middleware.py` |
+| `app/infrastructure/` | 外部模型、搜索、DoH DNS、中间件协议与并发限流适配器 | `deepseek.py`、`web_mllm.py`、`public_dns.py`、`model_concurrency.py`、`json_codec.py`、`middleware.py` |
 | `app/schema/` | 严格输入/输出 DTO（`extra="forbid"`、全字段非空 `description`） | `time.py`、`date_calculator.py`、`web.py`、`external_expert.py`、`file_conversion.py` |
-| `app/service/` | 领域核心逻辑、进程内内存 LRU 缓存池与可复用转换库 | `time_service.py`、`date_calculator_service.py`、`web_search_service.py`、`web_page_service.py`、`external_expert_service.py`、`file_conversion/` |
+| `app/service/` | 领域核心逻辑、进程内内存 LRU 缓存池、中间件会话管理与可复用转换库 | `time_service.py`、`date_calculator_service.py`、`web_search_service.py`、`web_page_service.py`、`external_expert_service.py`、`middleware_session.py`、`file_conversion/` |
 | `app/agent/` | 复杂 Agent 工作流与多步子图编排（`__init__.py` 不预加载子包防循环导入） | `web_page/`、`external_expert/` |
 | `app/tool/` | 全部对外注册的通用 MCP 工具、单一状态元数据、只读渲染钩子与 Schema 校验 | `base.py`、`schema_guard.py`、`registry.py`、`current_time.py`、`date_calculator.py`、`web_search.py`、`web_page.py`、`external_expert.py`、`file_conversion.py` |
 | `app/router/` & `app/main.py` | FastAPI `lifespan`、`/health` 运维接口与 `/mcp` Streamable HTTP 挂载 | `health.py`、`main.py` |
@@ -55,12 +55,13 @@ flowchart TD
 | `WebPageViewer` | `RegisteredServerResources.page_viewer` | `capacity=10`、`page_chars=3000`、按事件循环隔离异步锁、失败回滚游标 | `page_viewer.close()` 清空页面缓存、无正文计数与作用域集合 |
 | `ExternalExpertSessionPool` | `RegisteredServerResources.expert_pool` | `capacity=10`、`max_rounds=20`、`max_history_chars=100_000`、在途 `busy` 锁 | `await expert_pool.aclose()` 清空会话并关闭池自建 `DeepSeekClient` |
 
-`app/tool/registry.py` 通过 `WeakKeyDictionary[MCPServer, RegisteredServerResources]` 索引每个服务实例的资源句柄，并暴露 `get_registered_resources(server)`；`app/main.py` 在 FastAPI `lifespan` 的 `finally` 分支（等待 `mcp_server.session_manager.run()` 退出并排空在途请求后）调用 `await tool_resources.aclose()`，确保即使其中某项关闭抛错，其余资源仍被尝试释放。
+`app/tool/registry.py` 通过 `WeakKeyDictionary[MCPServer, RegisteredServerResources]` 索引每个服务实例的资源句柄，并暴露 `get_registered_resources(server)`；`app/main.py` 在 FastAPI `lifespan` 启动期先调用 `await middleware_session.start()`（若已配置 `MIDDLEWARE_BASE_URL` 与 `MIDDLEWARE_SECRET`，则以 `MiddlewareSessionService` 执行 `middleware-service` 平台注册登录与后台心跳保活；未配置时安全降级为离线运行），再进入 `async with mcp_server.session_manager.run()`；关闭期在 `finally` 分支（等待 `session_manager` 退出并排空在途请求后）依次尝试调用 `await tool_resources.aclose()` 与 `await middleware_session.close()`，确保即使其中某项关闭抛错，其余资源仍被尝试释放。
 
 ---
 
-## 4. 请求体上限与能力排除边界
+## 4. 安全边界、请求体上限与能力排除
 
+- **DNS Rebinding 防护与 Host / Origin 白名单**：`app/main.py` 通过 `TransportSecuritySettings(enable_dns_rebinding_protection=True, ...)` 启用 SDK 传输安全保护，并由 `MCP_ALLOWED_HOSTS` / `MCP_ALLOWED_ORIGINS`（默认允许 `127.0.0.1:*`、`localhost:*`、`[::1]:*`、`host.docker.internal:*`，禁止通配全部 `*`）控制可信调用来源；非法 `Host` 由 SDK 中间件直接返回 HTTP `421`（`Invalid Host header`），非法 `Origin` 返回 HTTP `403`（`Invalid Origin header`）。
 - **HTTP 请求体上限**：`mcp==2.3.0` 默认限制为 `4 MiB`（`4194304` 字节）。本服务通过 `ServerSettings.mcp_max_request_body_bytes`（环境变量 `MCP_MAX_REQUEST_BODY_BYTES`，默认 `67108864` / `64 MiB`）配置 `streamable_http_app(max_request_body_size=...)`，使 `file_conversion` 的多兆 Base64 载荷能够正常到达工具校验层，超限请求由 SDK 中间件直接返回 HTTP `413`。
 - **明确暂缓与排除项**：本服务**禁止注册或暴露任何 PDF 查看工具**（如 `pdf_open`、`pdf_page`、`view_project_file`、`view_session_file`、`view_group_file`），且不配置或引入 `PDF_MAX_VISUAL_TOKENS_PER_PAGE`。内部 `app/service/file_conversion/pdf_open.py` 仅作为底层 PDF 可打开性与页数校验原语使用。
 

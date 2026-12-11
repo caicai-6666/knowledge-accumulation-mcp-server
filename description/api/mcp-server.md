@@ -18,7 +18,7 @@
 
 ### 认证与授权
 
-- **认证方式**：当前本地开发默认开放；后续接入统一鉴权网关或 Bearer Token 校验后同步更新。
+- **认证方式**：已对接 `middleware-service` 平台注册与后台心跳保活（默认平台代号 `mcp-server`，未配置时可安全离线运行）；`/mcp` 入站请求暂未启用 Bearer Token 拦截，现阶段依赖内网隔离与 `MCP_ALLOWED_HOSTS` / `MCP_ALLOWED_ORIGINS` 白名单保护，后续按需开启统一鉴权校验。
 - **权限范围**：仅暴露已在 `app/tool/registry.py` 注册的 8 个通用工具，不接受客户端传入未注册方法或越权访问业务私有库。
 
 ### 请求参数
@@ -68,6 +68,8 @@
 
 | 场景 | HTTP 状态码 | 协议/业务错误表现 | 调用方处理动作 |
 | --- | --- | --- | --- |
+| 请求 `Host` 头不在 `MCP_ALLOWED_HOSTS` 白名单内 | `421` | `Invalid Host header` | 检查调用方使用的服务域名/端口或网关转发 `Host`，将其显式加入 `MCP_ALLOWED_HOSTS` 后重试 |
+| 请求 `Origin` 头不在 `MCP_ALLOWED_ORIGINS` 白名单内 | `403` | `Invalid Origin header` | 核对请求 `Origin` 来源并将其显式加入 `MCP_ALLOWED_ORIGINS` 后重试 |
 | 请求体超过 `MCP_MAX_REQUEST_BODY_BYTES` 上限 | `413` | `Request body too large` | 默认上限为 `67108864`（`64 MiB`）；缩小 `file_conversion` 单次 Base64 载荷或调整部署配置 |
 | JSON-RPC 报文格式非法 | `400` | JSON-RPC `Parse error` / `Invalid Request` | 检查请求体语法与必填头后重试 |
 | 调用未注册的工具名 | `200` | `result.isError = true`，`content` 返回受控错误提示 | 先调用 `tools/list` 确认可用工具清单 |
@@ -91,6 +93,7 @@ async with streamable_http_client("http://127.0.0.1:22100/mcp") as (read_stream,
 ### 行为与边界
 
 - **无状态并发访问**：服务默认以 `MCP_STATELESS_HTTP=true` 运行，支持多业务应用高并发无状态访问与水平扩展，无需跨请求维持粘性会话；进程内第 2 梯队缓存池在单实例内存内维护并在 FastAPI `lifespan` 关闭时释放。
+- **DNS Rebinding 防护契约**：服务固定启用 `TransportSecuritySettings(enable_dns_rebinding_protection=True)`，并受 `MCP_ALLOWED_HOSTS` 与 `MCP_ALLOWED_ORIGINS` 约束（默认放行 `127.0.0.1:*`、`localhost:*`、`[::1]:*`、`host.docker.internal:*`，禁止使用单独通配符 `*`）；跨容器或经网关调用时，必须按部署拓扑补充对应 `Host`（如 `172.17.0.1:*`、`backend:*`）与 `Origin`。
 - **请求体大小上限**：官方 `mcp==2.3.0` 默认请求体上限为 `4 MiB`（`4194304` 字节）；本服务通过 `MCP_MAX_REQUEST_BODY_BYTES`（默认 `67108864` / `64 MiB`）透传至 `streamable_http_app(max_request_body_size=...)`，以支持 `file_conversion` 多兆 Base64 文档传输。
 - **关联文档**：[MCP Server 系统架构](../architecture/system/mcp-server-architecture.md) | [当前时间查询通用工具](../capability/application/current-time-tool.md) | [精确日历计算通用工具](../capability/application/date-calculator-tool.md) | [联网搜索与网页正文读取工具](../capability/application/web-research-tools.md) | [外部专家咨询通用工具](../capability/application/external-expert-tools.md) | [文档转换与 PDF 无损压缩工具](../capability/application/file-conversion-tool.md) | [外部服务适配与运行时依赖](../capability/infrastructure/external-services-and-runtime.md) | [工具反馈渲染规范](../standard/tool-feedback.md)。
 

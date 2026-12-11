@@ -11,7 +11,7 @@
 | 模块 | 核心职责 | 关键约束与保护机制 |
 | --- | --- | --- |
 | `deepseek.py` | 封装 DeepSeek Responses API（外部专家多轮调用与内置 `web_search`） | 基于 `openai.AsyncOpenAI`；通过 `model_concurrency` 限流；支持按配置映射推理强度，请求异常脱敏为 `DeepSeekUnavailableError` / `DeepSeekRequestError` |
-| `web_mllm.py` | 封装 vLLM OpenAI 兼容 Chat Completions 客户端（供 `open_web_page` 路由与精炼使用） | 结合 `MLLMSettings.thinking_template_kwargs()` 映射模型思考档位（如 `deepseek-v4.1-flash.txt`、`glm-5.3-flash.txt`）；单次调用受异步并发限制 |
+| `web_mllm.py` | 封装 vLLM OpenAI 兼容 Chat Completions 客户端（供 `open_web_page` 路由与精炼使用） | 结合 `MLLMSettings.thinking_template_kwargs()` 映射模型思考档位（`deepseek-v4.1-flash.txt`、`glm-5.3-flash.txt`、`qwen4.txt`）；单次调用受异步并发限制 |
 | `public_dns.py` | 为网页图片下载提供公网 DNS 解析与 SSRF 防护 | 严格拦截私有/回环/保留/多播 IP；当系统 DNS 返回 Fake-IP（`198.18.0.0/15`）时回退至 Cloudflare DoH（`https://1.1.1.1/dns-query`，`trust_env=False`，`5s` 超时，`64 KiB` 上限） |
 | `model_concurrency.py` | 提供按事件循环隔离的 `BoundedSemaphore` 并发控制 | 按 `("mllm" \| "embedding" \| "deepseek")` 维度维护限制器；同一事件循环内若并发上限漂移则显式抛出 `RuntimeError` |
 | `json_codec.py` | 解析并校验模型返回的 JSON 载荷（`load_model_json` / `validate_model_payload`） | 剥离围栏代码块后解析并通过 Pydantic 严格契约验证，驱动 MLLM 失败重试与纠错 |
@@ -50,11 +50,11 @@
 | --- | --- | --- |
 | `VLLM_MLLM_PROVIDER` / `VLLM_MLLM_ENDPOINT` | `vllm` / `chat_completions` | 模型接入类型与协议端点 |
 | `VLLM_MLLM_BASE_URL` / `VLLM_MLLM_API_KEY` | 留空（`""`） | 私有地址与凭据仅填在 `.env`；未配置 `BASE_URL` 时 `load_optional_mllm_settings()` 返回 `None` |
-| `VLLM_MLLM_MODEL` / `VLLM_MLLM_TOOL_TAG_FILE` | `qwen38-27b` / `qwen3.8-flash-next-nvfp4.txt` | 模型名称与 `assets/tool-tag` 下思考/工具模板文件名 |
+| `VLLM_MLLM_MODEL` / `VLLM_MLLM_TOOL_TAG_FILE` | `qwen38-27b` / `qwen4.txt` | 模型名称与 `assets/tool-tag` 下思考/工具模板文件名（未传环境变量时 `MLLMSettings` 代码缺省兜底为 `qwen3.8-flash-next-nvfp4.txt`） |
 | `VLLM_MLLM_TIMEOUT_SECONDS` / `VLLM_MLLM_MAX_CONCURRENT_REQUESTS` | `300` / `20` | 超时秒数与单事件循环并发上限 |
 | `VLLM_MLLM_CONTEXT_WINDOW_TOKENS` / `VLLM_MLLM_MAX_COMPLETION_TOKENS` | `262144` / `8192` | 上下文窗口与最大生成长度（须小于窗口） |
 | `VLLM_MLLM_TOOL_TAG_ENABLED` / `VLLM_MLLM_ENABLE_THINKING` / `VLLM_MLLM_REASONING_EFFORT` | `true` / `true` / `medium` | 工具标签注入开关、思考模式开关与思考档位（`low/medium/xhigh`） |
-| `VLLM_MLLM_TEMPERATURE` / `TOP_P` / `TOP_K` / `MIN_P` / `PRESENCE_PENALTY` / `REPETITION_PENALTY` / `SEED` | `0.7` / `0.8` / `20` / 留空 / `1.5` / `1.0` / `3407` | 采样生成超参数 |
+| `VLLM_MLLM_TEMPERATURE` / `VLLM_MLLM_TOP_P` / `VLLM_MLLM_TOP_K` / `VLLM_MLLM_MIN_P` / `VLLM_MLLM_PRESENCE_PENALTY` / `VLLM_MLLM_REPETITION_PENALTY` / `VLLM_MLLM_SEED` | `0.7` / `0.8` / `20` / 留空 / `1.5` / `1.0` / `3407` | 采样生成超参数 |
 
 ### 3.3 DeepSeek 外部专家与搜索配置（`app/config/deepseek.py`）
 
