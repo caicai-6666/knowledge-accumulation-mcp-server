@@ -16,6 +16,9 @@
 | `model_concurrency.py` | 提供按事件循环隔离的 `BoundedSemaphore` 并发控制 | 按 `("mllm" \| "embedding" \| "deepseek")` 维度维护限制器；同一事件循环内若并发上限漂移则显式抛出 `RuntimeError` |
 | `json_codec.py` | 解析并校验模型返回的 JSON 载荷（`load_model_json` / `validate_model_payload`） | 剥离围栏代码块后解析并通过 Pydantic 严格契约验证，驱动 MLLM 失败重试与纠错 |
 | `middleware.py` | 封装 `middleware-service` 平台注册登录与心跳 HTTP 契约 | 不自动重试、不记录凭据正文；校验响应状态 `200`、平台代号一致性与心跳间隔小于有效期 |
+| `dingtalk_http.py` | 封装钉钉通用异步 HTTP 客户端（显式代理与日志上下文隔离） | 禁止系统代理与自动重定向、强制 TLS 验证，仅在钉钉请求上下文内屏蔽 `httpx`/`httpcore` 敏感底层日志；代理失败绝不回退直连 |
+| `pinned_proxy.py` | 封装钉钉附件/资源下载专用代理传输（`PinnedProxyTransport`） | 仅允许已校验公网非多播 IP 与 HTTPS 443；CONNECT 固定公网 IP 并在隧道内恢复原域名 TLS SNI，锁定 `httpx==0.28.1` / `httpcore==1.0.9` |
+| `dingtalk.py` | 封装钉钉企业内部应用 Token 单飞缓存与新旧版 OpenAPI 统一调用基座 | 按需构造、并发合并刷新应用 Token；`call_api`（`/v1.0/*`）与 `call_legacy`（`oapi.dingtalk.com`，支持 `unwrap_result=False` 与发送级 `uncertain` 标记）统一限流读体与 401/40014/42001/88 单次刷新，异常与日志脱敏 |
 
 ---
 
@@ -81,9 +84,20 @@
 | `MIDDLEWARE_REQUEST_TIMEOUT_SECONDS` | `30` | 单次登录/心跳请求总超时秒数（正数且非 `NaN/Inf`） |
 | `MIDDLEWARE_RETRY_INTERVAL_SECONDS` | `30` | 登录或心跳失败后的重试间隔秒数（正数且非 `NaN/Inf`） |
 
+### 3.6 钉钉核心连接与固定出口代理配置（`app/config/dingtalk.py`、`app/config/dingtalk_proxy.py`）
+
+| 变量名 | `.env.example` 占位/默认值 | 说明与校验规则 |
+| --- | --- | --- |
+| `DINGTALK_CORP_ID` | 留空（`""`） | 企业内部应用 CorpId（构造 `DingTalkClient` 时强制非空且无空白；全空时不影响服务启动） |
+| `DINGTALK_APP_KEY` | 留空（`""`） | 钉钉应用 AppKey（`SecretStr` 保存且排除序列化，严禁回显于日志与报错） |
+| `DINGTALK_APP_SECRET` | 留空（`""`） | 钉钉应用 AppSecret（`SecretStr` 保存且排除序列化，严禁回显于日志与报错） |
+| `DINGTALK_AGENT_ID` | 留空（`""`） | 企业内部微应用数字 AgentID（调用 `send_dingtalk_work_notification` 发送工作通知时强制为正整数；留空不影响服务启动） |
+| `DINGTALK_TIMEOUT_SECONDS` | `10` | 钉钉 API 请求、Token 获取与下载单次超时秒数（正数且非 `NaN/Inf`） |
+| `DINGTALK_PROXY_URL` | 留空（`""`） | 可选 HTTP/HTTPS 固定出口代理根地址（`SecretStr`；禁止路径、查询、片段与控制字符；留空直连，配置后不读系统代理且失败不回退直连） |
+
 ---
 
 ## 4. 关联文档
 
 - [MCP Server 系统架构](../../architecture/system/mcp-server-architecture.md)
-- [联网搜索与网页正文读取工具](../application/web-research-tools.md) | [外部专家咨询通用工具](../application/external-expert-tools.md) | [文档转换与 PDF 无损压缩通用工具](../application/file-conversion-tool.md)
+- [联网搜索与网页正文读取工具](../application/web-research-tools.md) | [外部专家咨询通用工具](../application/external-expert-tools.md) | [文档转换与 PDF 无损压缩通用工具](../application/file-conversion-tool.md) | [钉钉工作通知通用工具](../application/dingtalk-work-notification-tool.md)

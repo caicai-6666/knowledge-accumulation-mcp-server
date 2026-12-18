@@ -10,6 +10,8 @@ pydantic==2.14.4
 python-dotenv==1.2.4
 # HTTP 客户端与测试依赖
 httpx==0.28.1
+# 钉钉附件固定 IP 代理传输依赖底层代理连接池与异常映射
+httpcore==1.0.9
 pytest==9.2.0
 pytest-asyncio==1.5.0
 

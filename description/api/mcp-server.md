@@ -19,7 +19,7 @@
 ### 认证与授权
 
 - **认证方式**：已对接 `middleware-service` 平台注册与后台心跳保活（默认平台代号 `mcp-server`，未配置时可安全离线运行）；`/mcp` 入站请求暂未启用 Bearer Token 拦截，现阶段依赖内网隔离与 `MCP_ALLOWED_HOSTS` / `MCP_ALLOWED_ORIGINS` 白名单保护，后续按需开启统一鉴权校验。
-- **权限范围**：仅暴露已在 `app/tool/registry.py` 注册的 8 个通用工具，不接受客户端传入未注册方法或越权访问业务私有库。
+- **权限范围**：仅暴露已在 `app/tool/registry.py` 注册的 9 个通用工具，不接受客户端传入未注册方法或越权访问业务私有库。
 
 ### 请求参数
 
@@ -95,7 +95,7 @@ async with streamable_http_client("http://127.0.0.1:22100/mcp") as (read_stream,
 - **无状态并发访问**：服务默认以 `MCP_STATELESS_HTTP=true` 运行，支持多业务应用高并发无状态访问与水平扩展，无需跨请求维持粘性会话；进程内第 2 梯队缓存池在单实例内存内维护并在 FastAPI `lifespan` 关闭时释放。
 - **DNS Rebinding 防护契约**：服务固定启用 `TransportSecuritySettings(enable_dns_rebinding_protection=True)`，并受 `MCP_ALLOWED_HOSTS` 与 `MCP_ALLOWED_ORIGINS` 约束（默认放行 `127.0.0.1:*`、`localhost:*`、`[::1]:*`、`host.docker.internal:*`，禁止使用单独通配符 `*`）；跨容器或经网关调用时，必须按部署拓扑补充对应 `Host`（如 `172.17.0.1:*`、`backend:*`）与 `Origin`。
 - **请求体大小上限**：官方 `mcp==2.3.0` 默认请求体上限为 `4 MiB`（`4194304` 字节）；本服务通过 `MCP_MAX_REQUEST_BODY_BYTES`（默认 `67108864` / `64 MiB`）透传至 `streamable_http_app(max_request_body_size=...)`，以支持 `file_conversion` 多兆 Base64 文档传输。
-- **关联文档**：[MCP Server 系统架构](../architecture/system/mcp-server-architecture.md) | [当前时间查询通用工具](../capability/application/current-time-tool.md) | [精确日历计算通用工具](../capability/application/date-calculator-tool.md) | [联网搜索与网页正文读取工具](../capability/application/web-research-tools.md) | [外部专家咨询通用工具](../capability/application/external-expert-tools.md) | [文档转换与 PDF 无损压缩工具](../capability/application/file-conversion-tool.md) | [外部服务适配与运行时依赖](../capability/infrastructure/external-services-and-runtime.md) | [工具反馈渲染规范](../standard/tool-feedback.md)。
+- **关联文档**：[MCP Server 系统架构](../architecture/system/mcp-server-architecture.md) | [当前时间查询通用工具](../capability/application/current-time-tool.md) | [精确日历计算通用工具](../capability/application/date-calculator-tool.md) | [联网搜索与网页正文读取工具](../capability/application/web-research-tools.md) | [外部专家咨询通用工具](../capability/application/external-expert-tools.md) | [文档转换与 PDF 无损压缩工具](../capability/application/file-conversion-tool.md) | [钉钉工作通知通用工具](../capability/application/dingtalk-work-notification-tool.md) | [外部服务适配与运行时依赖](../capability/infrastructure/external-services-and-runtime.md) | [工具反馈渲染规范](../standard/tool-feedback.md)。
 
 ---
 
@@ -126,7 +126,7 @@ async with streamable_http_client("http://127.0.0.1:22100/mcp") as (read_stream,
   "status": "ok",
   "service": "knowledge-accumulation-mcp-server",
   "mcp_endpoint": "/mcp",
-  "tool_count": 8,
+  "tool_count": 9,
   "tools": [
     "ask_external_expert",
     "calculate_date",
@@ -135,6 +135,7 @@ async with streamable_http_client("http://127.0.0.1:22100/mcp") as (read_stream,
     "get_current_time",
     "open_web_page",
     "search_web",
+    "send_dingtalk_work_notification",
     "view_web_search_results"
   ]
 }

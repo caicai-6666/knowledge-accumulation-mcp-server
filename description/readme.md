@@ -62,7 +62,7 @@ description/
 
 - **API 接口**：[API 接口总览](api/readme.md) | [MCP Server 与运维接口](api/mcp-server.md) | [接口契约样板](api/template.md)
 - **系统架构与数据契约**：[MCP Server 系统架构](architecture/system/mcp-server-architecture.md) | [数据契约样板](architecture/data/template.md)
-- **应用能力（第 1–3 梯队通用工具）**：[当前时间查询通用工具](capability/application/current-time-tool.md) | [精确日历计算通用工具](capability/application/date-calculator-tool.md) | [联网搜索与网页正文读取工具](capability/application/web-research-tools.md) | [外部专家咨询通用工具](capability/application/external-expert-tools.md) | [文档转换与 PDF 无损压缩通用工具](capability/application/file-conversion-tool.md) | [业务能力样板](capability/application/template.md)
+- **应用能力（跨项目通用工具）**：[当前时间查询通用工具](capability/application/current-time-tool.md) | [精确日历计算通用工具](capability/application/date-calculator-tool.md) | [联网搜索与网页正文读取工具](capability/application/web-research-tools.md) | [外部专家咨询通用工具](capability/application/external-expert-tools.md) | [文档转换与 PDF 无损压缩通用工具](capability/application/file-conversion-tool.md) | [钉钉工作通知通用工具](capability/application/dingtalk-work-notification-tool.md) | [业务能力样板](capability/application/template.md)
 - **基础设施与运行时**：[外部服务适配与运行时依赖](capability/infrastructure/external-services-and-runtime.md)
 
 ---

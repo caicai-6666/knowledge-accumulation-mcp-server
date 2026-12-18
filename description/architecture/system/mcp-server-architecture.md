@@ -23,19 +23,19 @@ flowchart TD
 
 | 层级目录 | 核心职责 | 典型模块 |
 | --- | --- | --- |
-| `app/config/` | 解析与校验环境配置，声明默认值与安全边界 | `server.py`、`deepseek.py`、`mllm.py`、`file_conversion.py`、`middleware.py` |
-| `app/infrastructure/` | 外部模型、搜索、DoH DNS、中间件协议与并发限流适配器 | `deepseek.py`、`web_mllm.py`、`public_dns.py`、`model_concurrency.py`、`json_codec.py`、`middleware.py` |
-| `app/schema/` | 严格输入/输出 DTO（`extra="forbid"`、全字段非空 `description`） | `time.py`、`date_calculator.py`、`web.py`、`external_expert.py`、`file_conversion.py` |
-| `app/service/` | 领域核心逻辑、进程内内存 LRU 缓存池、中间件会话管理与可复用转换库 | `time_service.py`、`date_calculator_service.py`、`web_search_service.py`、`web_page_service.py`、`external_expert_service.py`、`middleware_session.py`、`file_conversion/` |
+| `app/config/` | 解析与校验环境配置，声明默认值与安全边界 | `server.py`、`deepseek.py`、`mllm.py`、`file_conversion.py`、`middleware.py`、`dingtalk_proxy.py`、`dingtalk.py` |
+| `app/infrastructure/` | 外部模型、搜索、DoH DNS、中间件协议、钉钉连接与并发限流适配器 | `deepseek.py`、`web_mllm.py`、`public_dns.py`、`model_concurrency.py`、`json_codec.py`、`middleware.py`、`dingtalk_http.py`、`pinned_proxy.py`、`dingtalk.py` |
+| `app/schema/` | 严格输入/输出 DTO（`extra="forbid"`、全字段非空 `description`） | `time.py`、`date_calculator.py`、`web.py`、`external_expert.py`、`file_conversion.py`、`dingtalk_work_notification.py` |
+| `app/service/` | 领域核心逻辑、进程内内存 LRU 缓存池、中间件会话管理与可复用转换库 | `time_service.py`、`date_calculator_service.py`、`web_search_service.py`、`web_page_service.py`、`external_expert_service.py`、`dingtalk_work_notification_service.py`、`middleware_session.py`、`file_conversion/` |
 | `app/agent/` | 复杂 Agent 工作流与多步子图编排（`__init__.py` 不预加载子包防循环导入） | `web_page/`、`external_expert/` |
-| `app/tool/` | 全部对外注册的通用 MCP 工具、单一状态元数据、只读渲染钩子与 Schema 校验 | `base.py`、`schema_guard.py`、`registry.py`、`current_time.py`、`date_calculator.py`、`web_search.py`、`web_page.py`、`external_expert.py`、`file_conversion.py` |
+| `app/tool/` | 全部对外注册的通用 MCP 工具、单一状态元数据、只读渲染钩子与 Schema 校验 | `base.py`、`schema_guard.py`、`registry.py`、`current_time.py`、`date_calculator.py`、`web_search.py`、`web_page.py`、`external_expert.py`、`file_conversion.py`、`dingtalk_work_notification.py` |
 | `app/router/` & `app/main.py` | FastAPI `lifespan`、`/health` 运维接口与 `/mcp` Streamable HTTP 挂载 | `health.py`、`main.py` |
 
 ---
 
 ## 2. 工具注册、Schema 自检与单状态渲染契约
 
-1. **统一注册中心（`app/tool/registry.py`）**：`create_mcp_server()` 按梯队顺序注册第 1–3 梯队共 8 个通用工具（`get_current_time`、`calculate_date`、`search_web`、`view_web_search_results`、`open_web_page`、`ask_external_expert`、`continue_external_expert`、`file_conversion`），并支持通过关键字参数注入测试替身或隔离缓存池。
+1. **统一注册中心（`app/tool/registry.py`）**：`create_mcp_server()` 按梯队顺序注册第 1–3 梯队及钉钉工作通知共 9 个通用工具（`get_current_time`、`calculate_date`、`search_web`、`view_web_search_results`、`open_web_page`、`ask_external_expert`、`continue_external_expert`、`file_conversion`、`send_dingtalk_work_notification`），并支持通过关键字参数注入测试替身或隔离缓存池。
 2. **启动期契约拦截（`app/tool/schema_guard.py`）**：每次构建 `MCPServer` 时运行 `validate_tool_schemas()`，强制要求：
    - 工具名称非空且唯一；
    - 工具总体 `description` 非空；
@@ -54,6 +54,7 @@ flowchart TD
 | `WebSearchPool` | `RegisteredServerResources.search_pool` | `capacity=10`、`page_size=5`、HMAC-SHA256 `display_id` 与延迟游标提交 | `search_pool.close()` 清空快照、审计队列并轮换密钥 |
 | `WebPageViewer` | `RegisteredServerResources.page_viewer` | `capacity=10`、`page_chars=3000`、按事件循环隔离异步锁、失败回滚游标 | `page_viewer.close()` 清空页面缓存、无正文计数与作用域集合 |
 | `ExternalExpertSessionPool` | `RegisteredServerResources.expert_pool` | `capacity=10`、`max_rounds=20`、`max_history_chars=100_000`、在途 `busy` 锁 | `await expert_pool.aclose()` 清空会话并关闭池自建 `DeepSeekClient` |
+| `DingTalkWorkNotificationService` | `RegisteredServerResources.dingtalk_notification_service` | 按需校验 `DINGTALK_*` 与 `DINGTALK_AGENT_ID`、惰性创建 `DingTalkClient`、区分不确定发送状态 | `await dingtalk_notification_service.aclose()` 关闭自建 `DingTalkClient`（不关闭外部注入实例） |
 
 `app/tool/registry.py` 通过 `WeakKeyDictionary[MCPServer, RegisteredServerResources]` 索引每个服务实例的资源句柄，并暴露 `get_registered_resources(server)`；`app/main.py` 在 FastAPI `lifespan` 启动期先调用 `await middleware_session.start()`（若已配置 `MIDDLEWARE_BASE_URL` 与 `MIDDLEWARE_SECRET`，则以 `MiddlewareSessionService` 执行 `middleware-service` 平台注册登录与后台心跳保活；未配置时安全降级为离线运行），再进入 `async with mcp_server.session_manager.run()`；关闭期在 `finally` 分支（等待 `session_manager` 退出并排空在途请求后）依次尝试调用 `await tool_resources.aclose()` 与 `await middleware_session.close()`，确保即使其中某项关闭抛错，其余资源仍被尝试释放。
 
